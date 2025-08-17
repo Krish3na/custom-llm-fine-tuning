@@ -1,0 +1,201 @@
+# Optuna Hyperparameter Optimization Configuration
+
+# Study Configuration
+study:
+  name: "llm_finetune_optimization"
+  direction: "minimize"  # minimize loss, maximize accuracy
+  sampler: "tpe"  # tpe, random, cmaes, nsga2
+  pruner: "median"  # median, percentile, hyperband
+  storage: "sqlite:///optuna_studies.db"
+  
+# Optimization Parameters
+parameters:
+  # Learning Rate
+  learning_rate:
+    type: "float"
+    low: 1e-6
+    high: 1e-3
+    log: true
+    step: null
+    
+  # Batch Size
+  batch_size:
+    type: "categorical"
+    choices: [2, 4, 8, 16, 32]
+    
+  # Gradient Accumulation Steps
+  gradient_accumulation_steps:
+    type: "categorical"
+    choices: [1, 2, 4, 8, 16]
+    
+  # Weight Decay
+  weight_decay:
+    type: "float"
+    low: 0.0
+    high: 0.1
+    log: false
+    step: 0.01
+    
+  # Warmup Steps
+  warmup_steps:
+    type: "int"
+    low: 100
+    high: 5000
+    log: true
+    step: 100
+    
+  # LoRA Parameters (if using PEFT)
+  lora_r:
+    type: "categorical"
+    choices: [8, 16, 32, 64, 128]
+    
+  lora_alpha:
+    type: "categorical"
+    choices: [8, 16, 32, 64, 128]
+    
+  lora_dropout:
+    type: "float"
+    low: 0.0
+    high: 0.3
+    log: false
+    step: 0.05
+    
+  # Sequence Length
+  max_length:
+    type: "categorical"
+    choices: [256, 512, 1024, 2048]
+    
+  # Scheduler Type
+  scheduler_type:
+    type: "categorical"
+    choices: ["linear", "cosine", "cosine_with_restarts", "polynomial"]
+    
+  # Optimizer Type
+  optimizer_type:
+    type: "categorical"
+    choices: ["adamw", "adafactor", "lion"]
+    
+  # Mixed Precision
+  mixed_precision:
+    type: "categorical"
+    choices: ["fp16", "bf16", "no"]
+    
+  # Gradient Checkpointing
+  gradient_checkpointing:
+    type: "categorical"
+    choices: [true, false]
+
+# Optimization Strategy
+strategy:
+  # Number of trials
+  n_trials: 100
+  
+  # Timeout (seconds)
+  timeout: 86400  # 24 hours
+  
+  # Early stopping
+  early_stopping:
+    enabled: true
+    patience: 10
+    min_delta: 0.001
+    
+  # Pruning
+  pruning:
+    enabled: true
+    n_startup_trials: 5
+    n_warmup_steps: 1000
+    interval_steps: 1000
+    
+  # Parallel execution
+  parallel:
+    n_jobs: 4
+    backend: "threading"  # threading, multiprocessing
+    
+# Evaluation Configuration
+evaluation:
+  # Metrics to optimize
+  primary_metric: "eval_loss"
+  secondary_metrics: ["eval_perplexity", "eval_accuracy"]
+  
+  # Evaluation frequency
+  eval_steps: 1000
+  
+  # Number of evaluation steps
+  eval_steps_count: 10
+  
+  # Early stopping for trials
+  trial_early_stopping:
+    enabled: true
+    patience: 3
+    min_delta: 0.001
+    
+# Resource Management
+resources:
+  # GPU memory limit (GB)
+  gpu_memory_limit: 24
+  
+  # CPU cores limit
+  cpu_cores_limit: 8
+  
+  # Memory limit (GB)
+  memory_limit: 64
+  
+  # Time limit per trial (hours)
+  time_limit_per_trial: 6
+    
+# Logging and Monitoring
+logging:
+  # Optuna dashboard
+  dashboard:
+    enabled: true
+    port: 8080
+    host: "0.0.0.0"
+    
+  # Logging level
+  level: "INFO"
+  
+  # Save best parameters
+  save_best_params: true
+  
+  # Save study history
+  save_history: true
+  
+# Output Configuration
+output:
+  # Best parameters file
+  best_params_file: "best_params.yaml"
+  
+  # Study results file
+  results_file: "study_results.json"
+  
+  # Visualization files
+  plots:
+    optimization_history: true
+    parameter_importance: true
+    parallel_coordinate: true
+    contour: true
+    
+# Advanced Configuration
+advanced:
+  # Multi-objective optimization
+  multi_objective:
+    enabled: false
+    objectives: ["eval_loss", "training_time"]
+    directions: ["minimize", "minimize"]
+    
+  # Custom objective function
+  custom_objective:
+    enabled: false
+    function_path: "src/optimization/custom_objective.py"
+    
+  # Parameter constraints
+  constraints:
+    enabled: false
+    rules:
+      - "batch_size * gradient_accumulation_steps <= 64"
+      - "learning_rate * warmup_steps >= 0.01"
+      
+  # Hyperparameter importance
+  importance:
+    enabled: true
+    method: "fanova"  # fanova, mean_decrease_impurity

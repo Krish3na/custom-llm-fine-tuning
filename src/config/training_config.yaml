@@ -1,0 +1,102 @@
+# Training Configuration for Custom LLM Fine-Tuning Pipeline
+
+# Model Configuration
+model:
+  base_model: "openai/gpt2"  # Base model to fine-tune
+  model_type: "causal_lm"    # Model type (causal_lm, seq2seq, etc.)
+  max_length: 512            # Maximum sequence length
+  use_peft: true             # Use Parameter Efficient Fine-Tuning
+  peft_config:
+    lora_alpha: 16
+    lora_dropout: 0.1
+    r: 64
+    bias: "none"
+    task_type: "CAUSAL_LM"
+
+# Data Configuration
+data:
+  dataset_path: "data/domain_specific_dataset"  # Path to 50GB dataset
+  train_split: 0.8
+  val_split: 0.1
+  test_split: 0.1
+  batch_size: 4
+  gradient_accumulation_steps: 4
+  effective_batch_size: 16
+  num_workers: 8
+  pin_memory: true
+  prefetch_factor: 2
+
+# Training Configuration
+training:
+  num_epochs: 3
+  learning_rate: 2e-5
+  weight_decay: 0.01
+  warmup_steps: 1000
+  max_steps: 50000
+  save_steps: 5000
+  eval_steps: 1000
+  logging_steps: 100
+  save_total_limit: 3
+  gradient_checkpointing: true
+  fp16: true
+  bf16: false
+  dataloader_pin_memory: true
+
+# Optimization Configuration
+optimizer:
+  type: "adamw"
+  beta1: 0.9
+  beta2: 0.999
+  epsilon: 1e-8
+
+# Scheduler Configuration
+scheduler:
+  type: "cosine"
+  num_warmup_steps: 1000
+  num_training_steps: 50000
+
+# Evaluation Configuration
+evaluation:
+  metrics: ["perplexity", "accuracy", "bleu", "rouge"]
+  eval_batch_size: 8
+  max_eval_samples: 1000
+
+# Logging and Monitoring
+logging:
+  log_dir: "logs"
+  tensorboard: true
+  wandb: false
+  mlflow: false
+  log_level: "INFO"
+
+# Checkpointing
+checkpointing:
+  save_dir: "checkpoints"
+  save_strategy: "steps"
+  save_total_limit: 3
+  load_best_model_at_end: true
+  metric_for_best_model: "eval_loss"
+  greater_is_better: false
+
+# Hardware Configuration
+hardware:
+  device: "auto"  # auto, cuda, cpu
+  num_gpus: 1
+  mixed_precision: "fp16"
+  gradient_checkpointing: true
+  dataloader_num_workers: 8
+
+# Distributed Training
+distributed:
+  enabled: false
+  backend: "nccl"
+  world_size: 1
+  rank: 0
+
+# Early Stopping
+early_stopping:
+  enabled: true
+  patience: 3
+  min_delta: 0.001
+  monitor: "eval_loss"
+  mode: "min"

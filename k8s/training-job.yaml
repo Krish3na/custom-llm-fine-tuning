@@ -1,0 +1,82 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: llm-finetune-job
+  namespace: llm-finetune
+  labels:
+    app: llm-finetune
+    component: training
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        app: llm-finetune
+        component: training
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: llm-finetune
+        image: llm-finetune:latest
+        imagePullPolicy: IfNotPresent
+        resources:
+          requests:
+            memory: "32Gi"
+            cpu: "8"
+            nvidia.com/gpu: 1
+          limits:
+            memory: "64Gi"
+            cpu: "16"
+            nvidia.com/gpu: 1
+        env:
+        - name: CUDA_VISIBLE_DEVICES
+          value: "0"
+        - name: PYTHONPATH
+          value: "/app"
+        - name: TRANSFORMERS_CACHE
+          value: "/app/cache/transformers"
+        - name: HF_HOME
+          value: "/app/cache/huggingface"
+        - name: TORCH_HOME
+          value: "/app/cache/torch"
+        volumeMounts:
+        - name: data-volume
+          mountPath: /app/data
+        - name: logs-volume
+          mountPath: /app/logs
+        - name: checkpoints-volume
+          mountPath: /app/checkpoints
+        - name: cache-volume
+          mountPath: /app/cache
+        ports:
+        - containerPort: 6006
+          name: tensorboard
+        - containerPort: 8080
+          name: optuna-dashboard
+        command:
+        - python
+        - src/training/train.py
+        - --config
+        - config/training_config.yaml
+        - --data_path
+        - /app/data
+        - --output_dir
+        - /app/checkpoints
+        - --log_dir
+        - /app/logs
+      volumes:
+      - name: data-volume
+        persistentVolumeClaim:
+          claimName: llm-data-pvc
+      - name: logs-volume
+        emptyDir: {}
+      - name: checkpoints-volume
+        emptyDir: {}
+      - name: cache-volume
+        emptyDir: {}
+      tolerations:
+      - key: nvidia.com/gpu
+        operator: Exists
+        effect: NoSchedule
+      nodeSelector:
+        nvidia.com/gpu: "true"

@@ -1,0 +1,127 @@
+# Data Preprocessing Configuration for 50GB Dataset
+
+# Dataset Configuration
+dataset:
+  name: "domain_specific_dataset"
+  version: "1.0.0"
+  total_size_gb: 50
+  format: "jsonl"  # jsonl, csv, parquet, arrow
+  compression: "gzip"
+  encoding: "utf-8"
+
+# Data Sources
+sources:
+  primary:
+    type: "local"  # local, s3, gcs, azure
+    path: "data/raw/domain_data.jsonl"
+    size_gb: 50
+  secondary:
+    type: "huggingface"
+    dataset_name: "domain_specific_hf_dataset"
+    split: "train"
+
+# Preprocessing Pipeline
+preprocessing:
+  # Text Cleaning
+  text_cleaning:
+    enabled: true
+    remove_html: true
+    remove_urls: true
+    remove_emails: true
+    remove_phone_numbers: true
+    normalize_whitespace: true
+    lowercase: false  # Keep case for domain-specific terms
+    
+  # Text Filtering
+  filtering:
+    min_length: 50
+    max_length: 2048
+    remove_duplicates: true
+    language_filter: "en"  # English only
+    
+  # Quality Control
+  quality_control:
+    min_tokens: 10
+    max_tokens: 512
+    remove_empty: true
+    remove_numeric_only: true
+    
+  # Domain-specific Processing
+  domain_processing:
+    extract_key_phrases: true
+    identify_entities: true
+    normalize_terminology: true
+    custom_rules:
+      - rule: "standardize_company_names"
+      - rule: "normalize_product_terms"
+      - rule: "clean_technical_terms"
+
+# Tokenization Configuration
+tokenization:
+  tokenizer_name: "openai/gpt2"
+  max_length: 512
+  truncation: true
+  padding: "max_length"
+  return_tensors: "pt"
+  
+  # Special Tokens
+  special_tokens:
+    bos_token: "<|endoftext|>"
+    eos_token: "<|endoftext|>"
+    pad_token: "<|endoftext|>"
+    unk_token: "<|endoftext|>"
+    
+  # Tokenization Strategy
+  strategy: "dynamic"  # dynamic, fixed
+  dynamic_padding: true
+  dynamic_truncation: true
+
+# Data Splitting
+splitting:
+  train_ratio: 0.8
+  val_ratio: 0.1
+  test_ratio: 0.1
+  random_seed: 42
+  stratify_by: null  # column name for stratified splitting
+  
+# Caching and Storage
+caching:
+  enabled: true
+  cache_dir: "data/cache"
+  max_cache_size_gb: 10
+  cache_format: "arrow"  # arrow, parquet, hdf5
+  
+# Parallel Processing
+parallel:
+  num_workers: 8
+  batch_size: 1000
+  prefetch_factor: 2
+  pin_memory: true
+  
+# Memory Management
+memory:
+  chunk_size: 10000  # Process in chunks to handle 50GB
+  streaming: true
+  memory_efficient: true
+  use_mmap: true
+  
+# Output Configuration
+output:
+  format: "arrow"  # arrow, parquet, hdf5
+  compression: "snappy"
+  split_files: true
+  max_file_size_gb: 5
+  
+# Validation
+validation:
+  sample_size: 10000
+  validate_schema: true
+  check_data_quality: true
+  generate_report: true
+  
+# Monitoring
+monitoring:
+  log_processing_stats: true
+  track_memory_usage: true
+  profile_performance: true
+  save_processing_logs: true

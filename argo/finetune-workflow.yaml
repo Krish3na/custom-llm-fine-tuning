@@ -1,0 +1,355 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  name: llm-finetune-pipeline
+  namespace: llm-finetune
+  labels:
+    app: llm-finetune
+    workflow: finetune-pipeline
+spec:
+  serviceAccountName: argo-workflow
+  entrypoint: llm-finetune-pipeline
+  arguments:
+    parameters:
+    - name: dataset-path
+      value: "/app/data/domain_specific_dataset"
+    - name: model-name
+      value: "openai/gpt2"
+    - name: num-epochs
+      value: "3"
+    - name: batch-size
+      value: "4"
+    - name: learning-rate
+      value: "2e-5"
+  
+  templates:
+  - name: llm-finetune-pipeline
+    dag:
+      tasks:
+      - name: data-preprocessing
+        template: preprocess-data
+        arguments:
+          parameters:
+          - name: dataset-path
+            value: "{{workflow.parameters.dataset-path}}"
+      
+      - name: tokenization
+        template: tokenize-data
+        dependencies: [data-preprocessing]
+        arguments:
+          parameters:
+          - name: input-path
+            value: "{{tasks.data-preprocessing.outputs.parameters.output-path}}"
+      
+      - name: hyperparameter-optimization
+        template: optimize-hyperparameters
+        dependencies: [tokenization]
+        arguments:
+          parameters:
+          - name: data-path
+            value: "{{tasks.tokenization.outputs.parameters.output-path}}"
+          - name: model-name
+            value: "{{workflow.parameters.model-name}}"
+      
+      - name: model-training
+        template: train-model
+        dependencies: [hyperparameter-optimization]
+        arguments:
+          parameters:
+          - name: data-path
+            value: "{{tasks.tokenization.outputs.parameters.output-path}}"
+          - name: best-params
+            value: "{{tasks.hyperparameter-optimization.outputs.parameters.best-params}}"
+          - name: num-epochs
+            value: "{{workflow.parameters.num-epochs}}"
+      
+      - name: model-evaluation
+        template: evaluate-model
+        dependencies: [model-training]
+        arguments:
+          parameters:
+          - name: model-path
+            value: "{{tasks.model-training.outputs.parameters.model-path}}"
+          - name: data-path
+            value: "{{tasks.tokenization.outputs.parameters.output-path}}"
+      
+      - name: generate-report
+        template: generate-report
+        dependencies: [model-evaluation]
+        arguments:
+          parameters:
+          - name: training-results
+            value: "{{tasks.model-training.outputs.parameters.results}}"
+          - name: evaluation-results
+            value: "{{tasks.model-evaluation.outputs.parameters.results}}"
+  
+  - name: preprocess-data
+    inputs:
+      parameters:
+      - name: dataset-path
+    outputs:
+      parameters:
+      - name: output-path
+        value: "{{steps.preprocess.outputs.parameters.output-path}}"
+    steps:
+    - - name: preprocess
+        template: preprocess-step
+  
+  - name: preprocess-step
+    container:
+      image: llm-finetune:latest
+      command: [python]
+      args:
+      - src/data/preprocessor.py
+      - --input_path
+      - "{{inputs.parameters.dataset-path}}"
+      - --output_path
+      - /app/data/processed
+      - --config
+      - config/data_config.yaml
+      volumeMounts:
+      - name: data-volume
+        mountPath: /app/data
+    outputs:
+      parameters:
+      - name: output-path
+        value: "/app/data/processed"
+    volumes:
+    - name: data-volume
+      persistentVolumeClaim:
+        claimName: llm-data-pvc
+  
+  - name: tokenize-data
+    inputs:
+      parameters:
+      - name: input-path
+    outputs:
+      parameters:
+      - name: output-path
+        value: "{{steps.tokenize.outputs.parameters.output-path}}"
+    steps:
+    - - name: tokenize
+        template: tokenize-step
+  
+  - name: tokenize-step
+    container:
+      image: llm-finetune:latest
+      command: [python]
+      args:
+      - src/data/tokenizer.py
+      - --input_path
+      - "{{inputs.parameters.input-path}}"
+      - --output_path
+      - /app/data/tokenized
+      - --config
+      - config/data_config.yaml
+      volumeMounts:
+      - name: data-volume
+        mountPath: /app/data
+    outputs:
+      parameters:
+      - name: output-path
+        value: "/app/data/tokenized"
+    volumes:
+    - name: data-volume
+      persistentVolumeClaim:
+        claimName: llm-data-pvc
+  
+  - name: optimize-hyperparameters
+    inputs:
+      parameters:
+      - name: data-path
+      - name: model-name
+    outputs:
+      parameters:
+      - name: best-params
+        value: "{{steps.optimize.outputs.parameters.best-params}}"
+    steps:
+    - - name: optimize
+        template: optimize-step
+  
+  - name: optimize-step
+    container:
+      image: llm-finetune:latest
+      command: [python]
+      args:
+      - src/optimization/optuna_optimizer.py
+      - --data_path
+      - "{{inputs.parameters.data-path}}"
+      - --model_name
+      - "{{inputs.parameters.model-name}}"
+      - --config
+      - config/optuna_config.yaml
+      - --n_trials
+      - "50"
+      - --timeout
+      - "3600"
+      resources:
+        requests:
+          memory: "16Gi"
+          cpu: "4"
+          nvidia.com/gpu: 1
+        limits:
+          memory: "32Gi"
+          cpu: "8"
+          nvidia.com/gpu: 1
+      volumeMounts:
+      - name: data-volume
+        mountPath: /app/data
+      - name: results-volume
+        mountPath: /app/results
+    outputs:
+      parameters:
+      - name: best-params
+        value: "/app/results/best_params.yaml"
+    volumes:
+    - name: data-volume
+      persistentVolumeClaim:
+        claimName: llm-data-pvc
+    - name: results-volume
+      emptyDir: {}
+  
+  - name: train-model
+    inputs:
+      parameters:
+      - name: data-path
+      - name: best-params
+      - name: num-epochs
+    outputs:
+      parameters:
+      - name: model-path
+        value: "{{steps.train.outputs.parameters.model-path}}"
+      - name: results
+        value: "{{steps.train.outputs.parameters.results}}"
+    steps:
+    - - name: train
+        template: train-step
+  
+  - name: train-step
+    container:
+      image: llm-finetune:latest
+      command: [python]
+      args:
+      - src/training/train.py
+      - --data_path
+      - "{{inputs.parameters.data-path}}"
+      - --best_params
+      - "{{inputs.parameters.best-params}}"
+      - --config
+      - config/training_config.yaml
+      - --num_epochs
+      - "{{inputs.parameters.num-epochs}}"
+      - --output_dir
+      - /app/models
+      - --log_dir
+      - /app/logs
+      resources:
+        requests:
+          memory: "32Gi"
+          cpu: "8"
+          nvidia.com/gpu: 1
+        limits:
+          memory: "64Gi"
+          cpu: "16"
+          nvidia.com/gpu: 1
+      volumeMounts:
+      - name: data-volume
+        mountPath: /app/data
+      - name: models-volume
+        mountPath: /app/models
+      - name: logs-volume
+        mountPath: /app/logs
+      ports:
+      - containerPort: 6006
+        name: tensorboard
+    outputs:
+      parameters:
+      - name: model-path
+        value: "/app/models/best_model"
+      - name: results
+        value: "/app/logs/training_results.json"
+    volumes:
+    - name: data-volume
+      persistentVolumeClaim:
+        claimName: llm-data-pvc
+    - name: models-volume
+      emptyDir: {}
+    - name: logs-volume
+      emptyDir: {}
+  
+  - name: evaluate-model
+    inputs:
+      parameters:
+      - name: model-path
+      - name: data-path
+    outputs:
+      parameters:
+      - name: results
+        value: "{{steps.evaluate.outputs.parameters.results}}"
+    steps:
+    - - name: evaluate
+        template: evaluate-step
+  
+  - name: evaluate-step
+    container:
+      image: llm-finetune:latest
+      command: [python]
+      args:
+      - src/evaluation/evaluator.py
+      - --model_path
+      - "{{inputs.parameters.model-path}}"
+      - --data_path
+      - "{{inputs.parameters.data-path}}"
+      - --output_path
+      - /app/results/evaluation
+      resources:
+        requests:
+          memory: "16Gi"
+          cpu: "4"
+          nvidia.com/gpu: 1
+        limits:
+          memory: "32Gi"
+          cpu: "8"
+          nvidia.com/gpu: 1
+      volumeMounts:
+      - name: data-volume
+        mountPath: /app/data
+      - name: models-volume
+        mountPath: /app/models
+      - name: results-volume
+        mountPath: /app/results
+    outputs:
+      parameters:
+      - name: results
+        value: "/app/results/evaluation/evaluation_results.json"
+    volumes:
+    - name: data-volume
+      persistentVolumeClaim:
+        claimName: llm-data-pvc
+    - name: models-volume
+      emptyDir: {}
+    - name: results-volume
+      emptyDir: {}
+  
+  - name: generate-report
+    inputs:
+      parameters:
+      - name: training-results
+      - name: evaluation-results
+    container:
+      image: llm-finetune:latest
+      command: [python]
+      args:
+      - src/reporting/report_generator.py
+      - --training_results
+      - "{{inputs.parameters.training-results}}"
+      - --evaluation_results
+      - "{{inputs.parameters.evaluation-results}}"
+      - --output_path
+      - /app/results/report
+      volumeMounts:
+      - name: results-volume
+        mountPath: /app/results
+    volumes:
+    - name: results-volume
+      emptyDir: {}

@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: llm-finetune
+  labels:
+    name: llm-finetune
+    purpose: llm-fine-tuning-pipeline
